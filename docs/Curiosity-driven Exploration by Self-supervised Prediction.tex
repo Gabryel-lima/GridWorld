@@ -1,0 +1,394 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[portuguese]{babel}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage{enumitem}
+
+\geometry{margin=2.5cm}
+\setlength{\parskip}{0.5em}
+
+\title{\textbf{Guia de Compreensão do Paper:} \\ 
+\large Curiosity-driven Exploration by Self-supervised Prediction}
+\author{Deepak Pathak, Pulkit Agrawal, Alexei A. Efros, Trevor Darrell\\
+\small Universidade da Califórnia, Berkeley}
+\date{ICML 2017}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Este documento é um guia explicativo do paper \textit{"Curiosity-driven Exploration by Self-supervised Prediction"}, que propõe um método inovador de exploração em aprendizado por reforço usando curiosidade como recompensa intrínseca. O paper mostra como agentes podem aprender a explorar ambientes complexos (VizDoom, Super Mario Bros) mesmo sem recompensas externas, através de um mecanismo de curiosidade baseado em predição auto-supervisionada.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Contexto e Motivação}
+
+\subsection{O Problema Fundamental}
+
+Em aprendizado por reforço (RL), muitos cenários do mundo real apresentam um desafio crítico: \textbf{recompensas extremamente esparsas ou inexistentes}.
+
+\begin{tcolorbox}[colback=blue!5!white,colframe=blue!75!black,title=Exemplo Prático]
+Imagine um agente que precisa navegar por um labirinto 3D para encontrar um objetivo. Se o agente só recebe recompensa quando encontra o objetivo, e isso está a centenas de passos de distância, a exploração aleatória ($\epsilon$-greedy) tem probabilidade quase zero de sucesso.
+\end{tcolorbox}
+
+\subsection{Analogia Humana}
+
+Os autores fazem uma analogia interessante com crianças de 3 anos:
+\begin{itemize}
+    \item Recompensas de longo prazo (faculdade, emprego, família) estão muito distantes
+    \item Ainda assim, crianças exploram ativamente usando \textbf{motivação intrínseca} ou \textbf{curiosidade}
+    \item Essa exploração permite aprender habilidades úteis para o futuro
+\end{itemize}
+
+\section{Abordagens de Recompensa Intrínseca}
+
+O paper categoriza métodos de motivação intrínseca em duas classes principais:
+
+\subsection{Classe 1: Busca por Novidade}
+
+\textbf{Objetivo:} Encorajar o agente a visitar estados ``novos''
+
+\textbf{Problema:} Requer modelagem estatística da distribuição de estados ambientais, difícil em espaços de alta dimensão (imagens)
+
+\subsection{Classe 2: Redução de Incerteza (Esta Abordagem)}
+
+\textbf{Objetivo:} Encorajar ações que reduzem erro/incerteza na habilidade do agente de prever consequências de suas ações
+
+\textbf{Equação básica:} Prever próximo estado $s_{t+1}$ dado estado atual $s_t$ e ação $a_t$
+
+\section{Desafios da Predição Direta de Pixels}
+
+\subsection{Problema do Ruído Branco na TV}
+
+Os autores apresentam um exemplo clássico de Schmidhuber (2010):
+
+\begin{tcolorbox}[colback=red!5!white,colframe=red!75!black,title=Armadilha de Curiosidade]
+Se um agente observa uma tela de TV mostrando ruído branco:
+\begin{itemize}
+    \item Cada estado (configuração de pixels) é completamente novo
+    \item É impossível prever pixels futuros
+    \item O erro de predição permanece sempre alto
+    \item O agente fica \textbf{preso} observando o ruído indefinidamente!
+\end{itemize}
+\end{tcolorbox}
+
+\subsection{Outros Exemplos de Dinâmicas Incontroláveis}
+
+\begin{enumerate}
+    \item \textbf{Folhas de árvore ao vento:} Difícil modelar a brisa $\rightarrow$ erro de predição sempre alto
+    \item \textbf{Sombras de objetos em movimento:} Mudanças de aparência não controladas pelo agente
+    \item \textbf{Objetos distratores:} Elementos irrelevantes para os objetivos do agente
+    \item \textbf{Outros agentes:} Comportamento difícil de prever e potencialmente irrelevante
+\end{enumerate}
+
+\section{A Solução Proposta: ICM}
+
+\subsection{Insight Principal}
+
+\begin{tcolorbox}[colback=green!5!white,colframe=green!75!black,title=Ideia Chave]
+\textbf{Não prever pixels diretamente!} 
+
+Em vez disso, transformar a entrada sensorial em um \textbf{espaço de features} onde apenas informações relevantes para as ações do agente são representadas.
+
+Categorias de variação ambiental:
+\begin{enumerate}
+    \item Coisas que o agente \textbf{pode controlar} $\rightarrow$ modelar
+    \item Coisas que o agente \textbf{não controla mas que afetam o agente} $\rightarrow$ modelar
+    \item Coisas que \textbf{não afetam o agente} (folhas ao vento) $\rightarrow$ \textbf{IGNORAR}
+\end{enumerate}
+\end{tcolorbox}
+
+\subsection{Arquitetura ICM (Intrinsic Curiosity Module)}
+
+O ICM consiste em dois sub-módulos:
+
+\subsubsection{1. Modelo Inverso (Inverse Model)}
+
+\textbf{Objetivo:} Aprender representação de features $\phi(s_t)$
+
+\textbf{Tarefa:} Prever a ação $a_t$ dados estados consecutivos
+\begin{equation}
+\hat{a}_t = g(s_t, s_{t+1}; \theta_I)
+\end{equation}
+
+\textbf{Loss:}
+\begin{equation}
+\min_{\theta_I} L_I(\hat{a}_t, a_t)
+\end{equation}
+
+\textbf{Intuição:} Como a rede precisa apenas prever a ação, ela \textit{não tem incentivo} para codificar features ambientais que não são influenciadas pelas ações do agente!
+
+\subsubsection{2. Modelo Direto (Forward Model)}
+
+\textbf{Objetivo:} Prever próximo estado no espaço de features
+
+\textbf{Equação:}
+\begin{equation}
+\hat{\phi}(s_{t+1}) = f(\phi(s_t), a_t; \theta_F)
+\end{equation}
+
+\textbf{Loss:}
+\begin{equation}
+L_F(\phi(s_t), \hat{\phi}(s_{t+1})) = \frac{1}{2}\|\hat{\phi}(s_{t+1}) - \phi(s_{t+1})\|_2^2
+\end{equation}
+
+\subsection{Recompensa de Curiosidade}
+
+O erro de predição do modelo direto se torna a recompensa intrínseca:
+
+\begin{equation}
+\boxed{r_t^i = \frac{\eta}{2}\|\hat{\phi}(s_{t+1}) - \phi(s_{t+1})\|_2^2}
+\end{equation}
+
+onde $\eta > 0$ é um fator de escala.
+
+\subsection{Otimização Conjunta}
+
+O problema completo combina aprendizado de política com ICM:
+
+\begin{equation}
+\min_{\theta_P, \theta_I, \theta_F} \left[-\lambda \mathbb{E}_{\pi(s_t;\theta_P)}[\sum_t r_t] + (1-\beta)L_I + \beta L_F\right]
+\end{equation}
+
+onde:
+\begin{itemize}
+    \item $r_t = r_t^i + r_t^e$ (recompensa intrínseca + extrínseca)
+    \item $0 \leq \beta \leq 1$ pondera os losses inverso vs. direto
+    \item $\lambda > 0$ pondera policy gradient vs. sinal de recompensa intrínseca
+\end{itemize}
+
+\section{Detalhes de Implementação}
+
+\subsection{Arquitetura de Redes}
+
+\textbf{Encoder (Modelo Inverso):}
+\begin{itemize}
+    \item Input: frames $42 \times 42$ em escala de cinza (4 frames concatenados)
+    \item 4 camadas convolucionais (32 filtros cada, kernel $3\times3$, stride 2, padding 1)
+    \item ELU após cada camada
+    \item Output: feature vector $\phi(s_t)$ de dimensão 288
+\end{itemize}
+
+\textbf{Classificador de Ação:}
+\begin{itemize}
+    \item Concatena $\phi(s_t)$ e $\phi(s_{t+1})$
+    \item FC layer: 256 unidades
+    \item Output FC: 4 unidades (4 ações possíveis)
+\end{itemize}
+
+\textbf{Modelo Direto:}
+\begin{itemize}
+    \item Input: $\phi(s_t)$ concatenado com $a_t$
+    \item 2 FC layers: 256 e 288 unidades
+    \item Output: $\hat{\phi}(s_{t+1})$ (288 dimensões)
+\end{itemize}
+
+\subsection{Parâmetros de Treinamento}
+
+\begin{itemize}
+    \item Algoritmo de política: A3C (Asynchronous Advantage Actor-Critic)
+    \item Workers assíncronos: 20
+    \item Otimizador: ADAM (learning rate $1e-3$)
+    \item $\beta = 0.2$, $\lambda = 0.1$
+    \item Action repeat: 4 (VizDoom), 6 (Mario)
+\end{itemize}
+
+\section{Experimentos e Resultados}
+
+\subsection{Ambiente 1: VizDoom}
+
+\textbf{Setup:} Navegação 3D, mapa com 9 salas conectadas por corredores
+
+\textbf{Três níveis de esparsidade:}
+\begin{enumerate}
+    \item \textbf{"Dense":} Agente spawna em 1 de 17 locais aleatórios
+    \item \textbf{"Sparse":} Agente sempre spawna na Sala-13 (270 passos do objetivo)
+    \item \textbf{"Very Sparse":} Agente sempre spawna na Sala-17 (350 passos do objetivo)
+\end{enumerate}
+
+\subsubsection{Resultados Principais}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Método} & Dense & Sparse & Very Sparse \\
+\hline
+A3C (baseline) & 0.4 & 0.0 & 0.0 \\
+ICM-pixels + A3C & 1.0 & 0.6 & 0.0 \\
+\textbf{ICM + A3C} & \textbf{1.0} & \textbf{1.0} & \textbf{0.66}* \\
+\hline
+\end{tabular}
+\caption{Recompensa média normalizada. *66\% dos runs alcançaram score perfeito}
+\end{table}
+
+\textbf{Observações:}
+\begin{itemize}
+    \item ICM aprende \textbf{muito mais rápido} que A3C puro
+    \item ICM-pixels falha em "very sparse" devido à dificuldade de prever pixels
+    \item ICM é robusto mesmo com recompensas extremamente esparsas
+\end{itemize}
+
+\subsubsection{Robustez a Ruído}
+
+Teste com 40\% da observação visual substituída por ruído branco:
+
+\textbf{Resultado:} ICM mantém score perfeito, ICM-pixels degrada significativamente
+
+$\rightarrow$ Confirma que ICM ignora variações incontroláveis!
+
+\subsection{Ambiente 2: Super Mario Bros}
+
+\textbf{Setup desafiador:}
+\begin{itemize}
+    \item 14 ações possíveis
+    \item Requer sequências longas (15-20 ações) para saltos complexos
+    \item \textbf{SEM NENHUMA RECOMPENSA EXTERNA}
+\end{itemize}
+
+\subsubsection{Resultados Surpreendentes}
+
+\textbf{Usando apenas curiosidade:}
+\begin{itemize}
+    \item Agente cruza \textbf{30\%+ do Level-1}
+    \item Aprende a matar/desviar de inimigos (sem recompensa explícita!)
+    \item Aprende a pular sobre pipes
+\end{itemize}
+
+\textbf{Por que mata inimigos sem recompensa?}
+
+Hipótese: Morrer para um inimigo $\rightarrow$ vê apenas pequena parte do jogo $\rightarrow$ curiosidade satura. Para permanecer curioso, o agente precisa sobreviver e explorar novas áreas!
+
+\subsection{Generalização para Cenários Novos}
+
+\subsubsection{Mario: Transferência entre Níveis}
+
+Agente pré-treinado no Level-1 (apenas curiosidade) é testado em níveis subsequentes:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Level} & Run as-is & Fine-tuned & From Scratch \\
+\hline
+Level-1 & 711 ± 59 & - & - \\
+Level-2 & 31.9 ± 4 & \textbf{466 ± 38} & 399 ± 22 \\
+Level-3 & \textbf{319 ± 10} & 97 ± 17 & 11.8 ± 3 \\
+\hline
+\end{tabular}
+\caption{Distância média percorrida}
+\end{table}
+
+\textbf{Insights:}
+\begin{itemize}
+    \item Level-3 tem aparência similar ao Level-1 $\rightarrow$ transferência direta funciona
+    \item Level-2 tem aparência diferente (noite vs. dia) $\rightarrow$ fine-tuning supera treinamento do zero
+    \item Sugere aprendizado de \textbf{habilidades generalizáveis}
+\end{itemize}
+
+\subsubsection{VizDoom: Mapa Novo com Texturas Novas}
+
+Pré-treino em um mapa (só curiosidade) $\rightarrow$ Fine-tuning em mapa teste (com recompensa):
+
+\textbf{Resultado:} ICM fine-tuned aprende \textbf{muito mais rápido} e alcança maior recompensa que ICM from scratch
+
+$\rightarrow$ Comportamento exploratório aprendido é útil mesmo para objetivos externos!
+
+\section{Comparação com Estado da Arte}
+
+\subsection{VIME + TRPO}
+
+VIME (Variational Information Maximizing Exploration) com TRPO:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{|l|c|}
+\hline
+\textbf{Método} & Mean (Median) Score \\
+\hline
+TRPO & 26.0\% (0.0\%) \\
+A3C & 0.0\% (0.0\%) \\
+VIME + TRPO & 46.1\% (27.1\%) \\
+\textbf{ICM + A3C} & \textbf{100.0\% (100.0\%)} \\
+\hline
+\end{tabular}
+\caption{Setup "sparse" do VizDoom}
+\end{table}
+
+ICM supera significativamente VIME, apesar do TRPO ser mais sample-efficient que A3C!
+
+\section{Contribuições Principais}
+
+\begin{enumerate}
+    \item \textbf{Mecanismo de curiosidade escalável:} Funciona com entradas visuais de alta dimensão
+    
+    \item \textbf{Evita predição de pixels:} Usa espaço de features aprendido via modelo inverso
+    
+    \item \textbf{Robusto a distratores:} Ignora automaticamente aspectos incontroláveis do ambiente
+    
+    \item \textbf{Aprendizado sem recompensas:} Primeira demonstração de navegação 3D e gameplay complexo usando apenas curiosidade
+    
+    \item \textbf{Generalização:} Habilidades aprendidas transferem para cenários novos
+\end{enumerate}
+
+\section{Limitações e Trabalhos Futuros}
+
+\subsection{Limitações Reconhecidas}
+
+\begin{enumerate}
+    \item \textbf{Bloqueios de curiosidade:} Em Mario Level-3, agente para em pit que requer 15-20 ações consecutivas específicas
+    
+    \item \textbf{Oportunidades raras de interação:} Método não se estende diretamente a cenários onde próprias oportunidades de interação são raras
+    
+    \item \textbf{Boredom:} Se agente não consegue fazer progresso, curiosidade satura e política pode degenerar
+\end{enumerate}
+
+\subsection{Direções Futuras}
+
+\begin{itemize}
+    \item Usar políticas de exploração aprendidas como \textbf{primitivas motoras} em sistemas hierárquicos
+    
+    \item Replay memory para eventos raros
+    
+    \item Integração com métodos de aprendizado hierárquico
+    
+    \item Aplicação em robótica real
+\end{itemize}
+
+\section{Conclusões}
+
+Este paper apresenta uma solução elegante para um problema fundamental em RL: \textbf{como explorar eficientemente sem recompensas externas}.
+
+\textbf{A chave está em:}
+\begin{itemize}
+    \item Não tentar prever o "não-predizível"
+    \item Aprender representações que capturam apenas o que importa para o agente
+    \item Usar erro de predição nesse espaço como curiosidade
+\end{itemize}
+
+\textbf{Resultados impressionantes:}
+\begin{itemize}
+    \item Navegação 3D complexa sem recompensas
+    \item Aprender a jogar Mario sem scoring
+    \item Transferência de conhecimento entre níveis/mapas
+\end{itemize}
+
+\vspace{1cm}
+
+\begin{tcolorbox}[colback=yellow!10!white,colframe=orange!75!black,title=Mensagem Final]
+\textbf{Implicação Filosófica:} 
+
+Assim como crianças exploram playgrounds sem objetivos explícitos, agentes artificiais podem aprender habilidades valiosas através da curiosidade pura. A exploração não precisa ser direcionada a objetivos - ela pode ser sua própria recompensa!
+\end{tcolorbox}
+
+\end{document}

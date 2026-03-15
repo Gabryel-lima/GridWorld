@@ -1,0 +1,19 @@
+# Deep Learning & ML
+torch>=2.0.0
+numpy==2.4.2
+
+# RL Environment
+gymnasium==1.2.3
+minigrid==3.0.0
+
+# Visualization & Logging
+matplotlib==3.10.8
+tensorboard==2.20.0
+tensorboardX==2.6.4
+imageio==2.37.2
+imageio-ffmpeg==0.6.0
+Pillow==11.2.1
+setuptools>=70.0.0,<81.0.0
+
+# Optional: Experiment Tracking
+wandb==0.24.2
