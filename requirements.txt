@@ -12,7 +12,7 @@ tensorboard==2.20.0
 tensorboardX==2.6.4
 imageio==2.37.2
 imageio-ffmpeg==0.6.0
-Pillow==11.2.1
+Pillow==12.1.1
 setuptools>=70.0.0,<81.0.0
 
 # Optional: Experiment Tracking
